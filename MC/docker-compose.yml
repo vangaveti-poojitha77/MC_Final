@@ -1,0 +1,87 @@
+version: '3.8'
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: project_db
+      MYSQL_USER: user
+      MYSQL_PASSWORD: password
+    ports:
+      - "3307:3306"   # avoid conflict with local MySQL
+    volumes:
+      - mysql_data:/var/lib/mysql
+    networks:
+      - micro-net
+  phpmyadmin:
+   image: phpmyadmin/phpmyadmin
+   container_name: phpmyadmin
+   environment:
+    PMA_HOST: mysql
+    PMA_PORT: 3306
+    PMA_USER: user
+    PMA_PASSWORD: password
+   ports:
+    - "5005:80"
+   depends_on:
+    - mysql
+   networks:
+    - micro-net
+
+
+  users-service:
+    build: ./Users-Service
+    container_name: users-service
+    environment:
+      - SERVER_PORT=5001
+      - SERVER_ADDRESS=0.0.0.0
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/project_db
+      - SPRING_DATASOURCE_USERNAME=user
+      - SPRING_DATASOURCE_PASSWORD=password
+    ports:
+      - "${USERS_PUBLISH_PORT:-5001}:5001"
+    depends_on:
+      - mysql
+    networks:
+      - micro-net
+
+  memory-service:
+    build: ./Memory-Service
+    container_name: memory-service
+    environment:
+      - SERVER_PORT=5002
+      - SERVER_ADDRESS=0.0.0.0
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/project_db
+      - SPRING_DATASOURCE_USERNAME=user
+      - SPRING_DATASOURCE_PASSWORD=password
+    ports:
+      - "${MEMORY_PUBLISH_PORT:-5002}:5002"
+    depends_on:
+      - mysql
+    networks:
+      - micro-net
+
+  api-gateway:
+    build: ./Api-Gateway
+    container_name: api-gateway
+    environment:
+      - SERVER_PORT=5000
+      - SERVER_ADDRESS=0.0.0.0
+      - USERS_SERVICE_URL=http://users-service:5001
+      - PRODUCT_SERVICE_URL=http://memory-service:5002
+    ports:
+      - "${GATEWAY_PUBLISH_PORT:-5000}:5000"
+    depends_on:
+      - users-service
+      - memory-service
+    networks:
+      - micro-net
+
+networks:
+  micro-net:
+    driver: bridge
+
+volumes:
+  mysql_data:
+
